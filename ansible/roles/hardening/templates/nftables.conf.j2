@@ -1,0 +1,24 @@
+add table inet filter
+flush table inet filter
+table inet filter {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    ct state established,related accept
+    ct state invalid drop
+    iif lo accept
+    ip protocol icmp accept
+    ip6 nexthdr icmpv6 accept
+{% if hardening_firewall_ssh_ports %}
+    tcp dport { {{ hardening_firewall_ssh_ports | join(', ') }} } accept
+{% endif %}
+{% if hardening_role == 'web' %}
+    tcp dport { 80, 443 } accept
+{% elif hardening_role == 'app' %}
+    ip saddr {{ hardening_fleet_cidr }} tcp dport 8080 accept
+{% elif hardening_role == 'gw' %}
+    udp dport 51820 accept
+{% endif %}
+  }
+  chain forward { type filter hook forward priority 0; policy drop; }
+  chain output { type filter hook output priority 0; policy accept; }
+}

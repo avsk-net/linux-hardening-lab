@@ -1,0 +1,8 @@
+---
+profile: production
+exclude_paths:
+  - .lab/
+  - .venv/
+  - .ansible/
+  - .github/
+  - ansible/roles/hardening/molecule/

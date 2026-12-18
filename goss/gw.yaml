@@ -1,0 +1,6 @@
+# gateway nodes accept WireGuard
+---
+command:
+  nft list chain inet filter input:
+    exit-status: 0
+    stdout: ["udp dport 51820 accept"]

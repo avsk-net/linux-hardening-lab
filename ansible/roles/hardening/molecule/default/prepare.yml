@@ -1,0 +1,9 @@
+---
+- name: Prepare
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: The admin user the hardening config allows must exist
+      ansible.builtin.user:
+        name: ansible
+        shell: /bin/bash

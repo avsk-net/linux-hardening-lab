@@ -1,0 +1,30 @@
+---
+- name: Look for cron paths (not every image ships all of them)
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ hardening_cron_paths }}"
+  register: hardening_cron
+
+- name: Cron paths are root only
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    mode: "{{ '0600' if item.item == '/etc/crontab' else '0700' }}"
+  loop: "{{ hardening_cron.results }}"
+  loop_control: {label: "{{ item.item }}"}
+  when: item.stat.exists
+
+- name: Look for compilers and assemblers
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: true
+  loop: "{{ hardening_compiler_paths }}"
+  register: hardening_compilers
+
+- name: Compilers and assemblers are root only (Lynis HRDN-7222)
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    mode: o-rx
+    follow: true
+  loop: "{{ hardening_compilers.results }}"
+  loop_control: {label: "{{ item.item }}"}
+  when: item.stat.exists

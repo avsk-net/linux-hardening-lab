@@ -1,0 +1,5 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: true
+  roles: [hardening]

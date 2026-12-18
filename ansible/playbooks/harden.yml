@@ -1,0 +1,10 @@
+---
+# Rolling hardening: one node at a time so a bad change never hits the whole fleet.
+#   ansible-playbook playbooks/harden.yml                  apply
+#   ansible-playbook playbooks/harden.yml --check --diff   preview
+#   ansible-playbook playbooks/harden.yml --tags ssh       one control
+- name: Harden nodes
+  hosts: lab
+  serial: 1
+  max_fail_percentage: 0
+  roles: [hardening]

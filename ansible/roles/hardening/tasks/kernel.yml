@@ -1,0 +1,27 @@
+---
+- name: Block unused protocols and USB storage
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/90-hardening.conf
+    mode: "0644"
+    content: |
+      # managed by Ansible (hardening role) - rarely needed, historically exploited
+      {% for m in hardening_blocked_modules %}
+      install {{ m }} /bin/true
+      {% endfor %}
+
+- name: Sysctl hardening profile
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-hardening.conf
+    mode: "0644"
+    content: |
+      # managed by Ansible (hardening role)
+      {% for k, v in hardening_sysctl.items() %}
+      {{ k }} = {{ v }}
+      {% endfor %}
+  register: hardening_sysctl_file
+
+- name: Apply sysctl values (a container can only apply some; a VM applies all)
+  ansible.builtin.command: /usr/sbin/sysctl --system
+  changed_when: false
+  failed_when: false
+  when: hardening_sysctl_file is changed  # noqa: no-handler

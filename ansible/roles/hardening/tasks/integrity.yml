@@ -1,0 +1,31 @@
+---
+- name: AIDE config, scoped to the paths attackers change (SHA-256 + SHA-512)
+  ansible.builtin.copy:
+    dest: /etc/aide/aide.conf
+    mode: "0644"
+    content: |
+      # managed by Ansible (hardening role)
+      database_in=file:/var/lib/aide/aide.db
+      database_out=file:/var/lib/aide/aide.db.new
+      database_new=file:/var/lib/aide/aide.db.new
+      gzip_dbout=no
+      report_url=stdout
+      Critical = p+i+n+u+g+s+m+c+sha256+sha512
+      /etc Critical
+      /usr/bin Critical
+      /usr/sbin Critical
+      /boot Critical
+      !/etc/mtab
+      !/etc/resolv.conf
+      !/etc/hosts
+      !/etc/hostname
+
+- name: Initialise the AIDE database once
+  ansible.builtin.shell: |
+    set -e
+    mkdir -p /var/lib/aide
+    aide --config /etc/aide/aide.conf --init >/dev/null 2>&1 || true
+    mv /var/lib/aide/aide.db.new /var/lib/aide/aide.db
+  args:
+    creates: /var/lib/aide/aide.db
+    executable: /bin/bash

@@ -1,0 +1,61 @@
+---
+- name: Enable sysstat collection
+  ansible.builtin.lineinfile:
+    path: /etc/default/sysstat
+    regexp: '^ENABLED='
+    line: 'ENABLED="true"'
+
+- name: Enable accounting, brute-force protection and unattended upgrades
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+  loop: [acct, sysstat, fail2ban, unattended-upgrades]
+
+- name: Start services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+  loop: [sysstat, fail2ban, unattended-upgrades]
+
+- name: Start process accounting (needs CAP_SYS_PACCT, which a container does not have)
+  ansible.builtin.systemd:
+    name: acct
+    state: started
+  when: ansible_virtualization_type | default('') != 'docker'
+
+- name: Auditd (needs the kernel audit socket; a container cannot own it)
+  ansible.builtin.systemd:
+    name: auditd
+    enabled: true
+    state: started
+  when: ansible_virtualization_type | default('') != 'docker'
+
+- name: Automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+
+- name: Keep fail2ban settings out of the package-owned jail.conf
+  ansible.builtin.copy:
+    src: /etc/fail2ban/jail.conf
+    dest: /etc/fail2ban/jail.local
+    remote_src: true
+    force: false
+    mode: "0644"
+
+- name: Fail2ban sshd jail
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/sshd.local
+    mode: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      backend = systemd
+      maxretry = 3
+      findtime = 10m
+      bantime = 1h
+  notify: Restart fail2ban

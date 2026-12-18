@@ -1,0 +1,36 @@
+---
+- name: Password aging, hashing rounds and umask in login.defs
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: '^{{ item.key }}\s'
+    line: "{{ item.key }}\t{{ item.value }}"
+  loop: "{{ hardening_login_defs | dict2items }}"
+  loop_control: {label: "{{ item.key }}"}
+
+- name: Password strength (pam_pwquality)
+  ansible.builtin.copy:
+    dest: /etc/security/pwquality.conf
+    mode: "0644"
+    content: |
+      # managed by Ansible (hardening role)
+      minlen = 14
+      minclass = 3
+      maxrepeat = 3
+      dictcheck = 1
+      usercheck = 1
+      enforcing = 1
+
+- name: No core dumps (limits.d)
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/10-no-core.conf
+    mode: "0644"
+    content: |
+      # managed by Ansible (hardening role) - no core dumps (they can contain secrets)
+      *  hard  core  0
+
+- name: No core dumps (limits.conf, where Lynis looks)
+  ansible.builtin.lineinfile:
+    path: /etc/security/limits.conf
+    regexp: '^\*\s+hard\s+core'
+    line: "*\thard\tcore\t0"
+    insertbefore: '^# End of file'

@@ -1,0 +1,108 @@
+# Goss spec: the DESIRED END STATE of every node, regardless of how it got there (Bash or Ansible).
+# One entry per control. Run with: make goss
+---
+package:
+  libpam-pwquality: {installed: true}
+  fail2ban: {installed: true}
+  aide: {installed: true}
+  acct: {installed: true}
+  sysstat: {installed: true}
+  unattended-upgrades: {installed: true}
+  needrestart: {installed: true}
+  debsums: {installed: true}
+  nftables: {installed: true}
+
+command:
+  # --- SSH: ask sshd itself what it enforces (not just what the file says)
+  sshd -T:
+    exit-status: 0
+    stdout:
+      - "permitrootlogin no"
+      - "passwordauthentication no"
+      - "kbdinteractiveauthentication no"
+      - "pubkeyauthentication yes"
+      - "allowusers ansible"
+      - "x11forwarding no"
+      - "allowtcpforwarding no"
+      - "allowagentforwarding no"
+      - "maxauthtries 3"
+      - "maxsessions 2"
+      - "loglevel VERBOSE"
+      - "clientalivecountmax 2"
+      - "tcpkeepalive no"
+  # --- sudo is syntactically valid (a broken sudoers locks everyone out)
+  visudo -c:
+    exit-status: 0
+  # --- Firewall: default-deny inbound, SSH open, no telnet
+  nft list chain inet filter input:
+    exit-status: 0
+    stdout:
+      - "policy drop"
+      - "tcp dport 22 accept"
+      - "ct state established,related accept"
+      - "!dport 23 "
+  # --- No rollback timer left armed after a confirmed change
+  systemctl list-timers --all --no-pager:
+    exit-status: 0
+    stdout: ["!harden-rollback"]
+
+file:
+  /etc/ssh/sshd_config: {exists: true, mode: "0600", owner: root}
+  /etc/ssh/sshd_config.d/10-hardening.conf: {exists: true, mode: "0644"}
+  /etc/sudoers.d/90-hardening:
+    exists: true
+    mode: "0440"
+    contents: ["Defaults use_pty", "/logfile=/"]
+  /etc/login.defs:
+    exists: true
+    contents:
+      - "/^PASS_MAX_DAYS\\s+90$/"
+      - "/^PASS_MIN_DAYS\\s+1$/"
+      - "/^PASS_WARN_AGE\\s+7$/"
+      - "/^UMASK\\s+027$/"
+      - "/^SHA_CRYPT_MIN_ROUNDS\\s+100000$/"
+  /etc/security/pwquality.conf:
+    exists: true
+    contents: ["/^minlen = 14$/", "/^minclass = 3$/"]
+  /etc/security/limits.d/10-no-core.conf:
+    exists: true
+    contents: ["/^\\*\\s+hard\\s+core\\s+0$/"]
+  /etc/issue: {exists: true, contents: ["Authorized use only"]}
+  /etc/issue.net: {exists: true, contents: ["Authorized use only"]}
+  /etc/modprobe.d/90-hardening.conf:
+    exists: true
+    contents:
+      - "install dccp /bin/true"
+      - "install sctp /bin/true"
+      - "install rds /bin/true"
+      - "install tipc /bin/true"
+      - "install usb-storage /bin/true"
+  /etc/sysctl.d/90-hardening.conf:
+    exists: true
+    contents:
+      - "net.ipv4.conf.all.rp_filter = 1"
+      - "net.ipv4.tcp_syncookies = 1"
+      - "kernel.kptr_restrict = 2"
+      - "fs.suid_dumpable = 0"
+  /etc/cron.d: {exists: true, mode: "0700"}
+  /etc/cron.daily: {exists: true, mode: "0700"}
+  /etc/nftables.conf: {exists: true, mode: "0600"}
+  /var/lib/aide/aide.db: {exists: true}
+  /etc/apt/apt.conf.d/20auto-upgrades:
+    exists: true
+    contents: ['APT::Periodic::Unattended-Upgrade "1";']
+  /etc/fail2ban/jail.local: {exists: true}
+  /etc/fail2ban/jail.d/sshd.local:
+    exists: true
+    contents: ["maxretry = 3", "bantime = 1h"]
+
+service:
+  ssh: {enabled: true, running: true}
+  fail2ban: {enabled: true}
+  acct: {enabled: true}
+  sysstat: {enabled: true}
+  unattended-upgrades: {enabled: true}
+  nftables: {enabled: true}
+
+user:
+  ansible: {exists: true}

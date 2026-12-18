@@ -1,0 +1,6 @@
+# web nodes also serve HTTP/HTTPS
+---
+command:
+  nft list chain inet filter input:
+    exit-status: 0
+    stdout: ["tcp dport { 80, 443 } accept"]

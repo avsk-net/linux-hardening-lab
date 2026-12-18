@@ -1,0 +1,6 @@
+.lab/
+.venv/
+.ansible/
+__pycache__/
+*.retry
+results/*.suggestions

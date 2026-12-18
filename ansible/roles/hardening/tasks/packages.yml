@@ -1,0 +1,12 @@
+---
+- name: Apply pending package updates (clears Lynis PKGS-7392)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: safe
+
+- name: Install security tooling
+  ansible.builtin.apt:
+    name: "{{ hardening_packages }}"
+    state: present
+    install_recommends: false

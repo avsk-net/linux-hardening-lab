@@ -1,0 +1,77 @@
+---
+# Two layers of protection:
+#   1. `sshd -t` catches syntax errors before anything is reloaded.
+#   2. A probe from the controller opens a BRAND-NEW ssh session after the reload. `sshd -t` cannot
+#      catch config that is valid but wrong (e.g. AllowUsers that excludes the admin). If the probe
+#      fails we still hold the old session, so we restore the previous drop-in and reload.
+- name: Harden sshd
+  block:
+    - name: Install sshd drop-in (keeping a backup of the previous one)
+      ansible.builtin.template:
+        src: sshd_hardening.conf.j2
+        dest: /etc/ssh/sshd_config.d/10-hardening.conf
+        mode: "0644"
+        backup: true
+      register: hardening_sshd_dropin
+
+    - name: Validate and apply a changed drop-in
+      when: hardening_sshd_dropin is changed  # noqa: no-handler (validate, reload and probe must stay in order)
+      block:
+        - name: Validate the full sshd config
+          ansible.builtin.command: /usr/sbin/sshd -t
+          changed_when: false
+        - name: Reload sshd
+          ansible.builtin.systemd:
+            name: ssh
+            state: reloaded
+        - name: Probe - a brand-new SSH session must still work
+          ansible.builtin.command:
+            argv:
+              - ssh
+              - -i
+              - "{{ ansible_ssh_private_key_file }}"
+              - -o
+              - BatchMode=yes
+              - -o
+              - ConnectTimeout=5
+              - -o
+              - StrictHostKeyChecking=no
+              - -o
+              - UserKnownHostsFile=/dev/null
+              - -o
+              - LogLevel=ERROR
+              - "{{ ansible_user | default('ansible') }}@{{ ansible_host }}"
+              - "true"
+          delegate_to: localhost
+          become: false
+          changed_when: false
+          when: hardening_ssh_probe_enabled | bool
+          register: hardening_ssh_probe
+          retries: 2
+          delay: 2
+          until: hardening_ssh_probe.rc == 0
+  rescue:
+    - name: Restore the previous drop-in
+      ansible.builtin.copy:
+        src: "{{ hardening_sshd_dropin.backup_file }}"
+        dest: /etc/ssh/sshd_config.d/10-hardening.conf
+        remote_src: true
+        mode: "0644"
+      when: hardening_sshd_dropin.backup_file is defined
+    - name: There was no previous drop-in, so remove ours
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/10-hardening.conf
+        state: absent
+      when: hardening_sshd_dropin.backup_file is not defined
+    - name: Reload sshd with the restored config
+      ansible.builtin.systemd:
+        name: ssh
+        state: reloaded
+    - name: Fail loudly
+      ansible.builtin.fail:
+        msg: "sshd change rejected (syntax error or a new SSH session could not connect). Previous config restored."
+
+- name: Lock down the main sshd_config file
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config
+    mode: "0600"

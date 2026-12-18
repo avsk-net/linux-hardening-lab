@@ -1,0 +1,11 @@
+---
+- name: Sudoers hardening, validated with visudo before it is installed
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-hardening
+    content: |
+      Defaults use_pty
+      Defaults logfile="/var/log/sudo.log"
+      Defaults !visiblepw
+      {{ hardening_sudoers_extra }}
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

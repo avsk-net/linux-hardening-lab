@@ -1,0 +1,31 @@
+---
+- name: Packages and patches
+  ansible.builtin.import_tasks: packages.yml
+  tags: [packages]
+- name: SSH
+  ansible.builtin.import_tasks: ssh.yml
+  tags: [ssh]
+- name: Sudo
+  ansible.builtin.import_tasks: sudo.yml
+  tags: [sudo]
+- name: Accounts
+  ansible.builtin.import_tasks: accounts.yml
+  tags: [accounts]
+- name: Banners
+  ansible.builtin.import_tasks: banners.yml
+  tags: [banners]
+- name: Kernel
+  ansible.builtin.import_tasks: kernel.yml
+  tags: [kernel]
+- name: Permissions
+  ansible.builtin.import_tasks: permissions.yml
+  tags: [permissions]
+- name: Services
+  ansible.builtin.import_tasks: services.yml
+  tags: [services]
+- name: Integrity
+  ansible.builtin.import_tasks: integrity.yml
+  tags: [integrity]
+- name: Firewall
+  ansible.builtin.import_tasks: firewall.yml
+  tags: [firewall]

@@ -1,0 +1,24 @@
+---
+# Verify with the SAME Goss spec that validates the Bash implementation and the real fleet.
+- name: Verify with Goss
+  hosts: all
+  gather_facts: false
+  vars:
+    goss_bin: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/../../../.lab/goss"
+    goss_spec: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/../../../goss/common.yaml"
+  tasks:
+    - name: Copy goss and the spec
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "/var/tmp/{{ item.dest }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {src: "{{ goss_bin }}", dest: goss, mode: "0755"}
+        - {src: "{{ goss_spec }}", dest: common.yaml, mode: "0644"}
+    - name: Run the spec
+      ansible.builtin.command: /var/tmp/goss -g /var/tmp/common.yaml validate --format documentation --no-color
+      changed_when: false
+      register: goss_result
+    - name: Goss summary
+      ansible.builtin.debug:
+        msg: "{{ goss_result.stdout_lines | select('match', '^(Count|Total Duration)') | list }}"

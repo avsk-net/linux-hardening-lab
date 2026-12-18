@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AllowUsers {{ hardening_ssh_allow_users | join(' ') }}
+X11Forwarding no
+AllowTcpForwarding no
+AllowAgentForwarding no
+TCPKeepAlive no
+MaxAuthTries 3
+MaxSessions 2
+LoginGraceTime 20
+LogLevel VERBOSE
+ClientAliveInterval 300
+ClientAliveCountMax 2

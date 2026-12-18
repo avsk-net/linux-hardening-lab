@@ -1,0 +1,61 @@
+---
+hardening_role: "{{ inventory_hostname.split('-')[0] }}"        # web | app | gw
+hardening_fleet_cidr: 172.29.0.0/24
+hardening_rollback_seconds: 120
+hardening_firewall_ssh_ports: [22]          # drills set this to [] to simulate a lock-out
+hardening_ssh_probe_enabled: true           # Molecule connects via the Docker API, so it turns this off
+hardening_sudoers_extra: ""                  # drills inject an invalid line here
+hardening_ssh_allow_users: [ansible]
+hardening_banner: "Authorized use only. Activity is monitored and logged. Unauthorized access is prohibited."
+hardening_packages:
+  - libpam-pwquality
+  - libpam-tmpdir
+  - apt-listchanges
+  - needrestart
+  - fail2ban
+  - debsums
+  - apt-show-versions
+  - acct
+  - sysstat
+  - auditd
+  - aide
+  - aide-common
+  - rkhunter
+  - unattended-upgrades
+  - nftables
+hardening_login_defs:
+  PASS_MAX_DAYS: "90"
+  PASS_MIN_DAYS: "1"
+  PASS_WARN_AGE: "7"
+  SHA_CRYPT_MIN_ROUNDS: "100000"
+  SHA_CRYPT_MAX_ROUNDS: "200000"
+  UMASK: "027"
+hardening_blocked_modules: [dccp, sctp, rds, tipc, usb-storage]
+hardening_sysctl:
+  dev.tty.ldisc_autoload: 0
+  fs.protected_fifos: 2
+  fs.protected_hardlinks: 1
+  fs.protected_regular: 2
+  fs.protected_symlinks: 1
+  fs.suid_dumpable: 0
+  kernel.core_uses_pid: 1
+  kernel.kptr_restrict: 2
+  kernel.sysrq: 0
+  kernel.unprivileged_bpf_disabled: 1
+  net.core.bpf_jit_harden: 2
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.default.accept_redirects: 0
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.conf.default.accept_source_route: 0
+  net.ipv4.conf.all.log_martians: 1
+  net.ipv4.conf.default.log_martians: 1
+  net.ipv4.conf.all.rp_filter: 1
+  net.ipv4.conf.default.rp_filter: 1
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.default.send_redirects: 0
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv4.tcp_syncookies: 1
+  net.ipv6.conf.all.accept_redirects: 0
+  net.ipv6.conf.default.accept_redirects: 0
+hardening_cron_paths: [/etc/crontab, /etc/cron.hourly, /etc/cron.daily, /etc/cron.weekly, /etc/cron.monthly, /etc/cron.d]
+hardening_compiler_paths: [/usr/bin/as, /usr/bin/gcc, /usr/bin/cc, /usr/bin/g++, /usr/bin/c++, /usr/bin/make]
