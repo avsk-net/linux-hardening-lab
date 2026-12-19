@@ -260,7 +260,7 @@ EOF
   if [[ ! -f /etc/fail2ban/jail.local ]] && [[ -f /etc/fail2ban/jail.conf ]]; then
     cp /etc/fail2ban/jail.conf /etc/fail2ban/jail.local; changed "/etc/fail2ban/jail.local created"
   fi
-  write_file /etc/fail2ban/jail.d/sshd.local 644 <<'EOF' && { systemctl restart fail2ban >/dev/null 2>&1 || true; } || true
+  if write_file /etc/fail2ban/jail.d/sshd.local 644 <<'EOF'
 [sshd]
 enabled = true
 backend = systemd
@@ -268,6 +268,9 @@ maxretry = 3
 findtime = 10m
 bantime = 1h
 EOF
+  then
+    systemctl restart fail2ban >/dev/null 2>&1 || true
+  fi
 }
 
 # --------------------------------------------------------------------------- integrity
@@ -353,7 +356,7 @@ do_rollback() {
   echo "ROLLBACK: restoring previous sshd drop-in and firewall"
   if [[ -f "${STATE_DIR}/sshd-dropin.rollback" ]]; then cp -a "${STATE_DIR}/sshd-dropin.rollback" "${SSH_DROPIN}"
   elif [[ -f "${STATE_DIR}/sshd-dropin.absent" ]]; then rm -f "${SSH_DROPIN}"; fi
-  sshd -t && systemctl reload ssh || true
+  if sshd -t; then systemctl reload ssh || true; fi
   nft delete table inet filter 2>/dev/null || true
   [[ -s /etc/nftables.rollback ]] && nft -f /etc/nftables.rollback
   if [[ -f /etc/nftables.conf.rollback ]]; then
