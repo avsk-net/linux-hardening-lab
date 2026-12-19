@@ -1,0 +1,12 @@
+---
+# Last step of the role: anything written after the baseline would show up as a difference on the first
+# scheduled check. Taken once; after an intended change run `aide --update` (see README).
+- name: Initialise the AIDE database once
+  ansible.builtin.shell: |
+    set -e
+    mkdir -p /var/lib/aide
+    aide --config /etc/aide/aide.conf --init >/dev/null 2>&1 || true
+    mv /var/lib/aide/aide.db.new /var/lib/aide/aide.db
+  args:
+    creates: /var/lib/aide/aide.db
+    executable: /bin/bash

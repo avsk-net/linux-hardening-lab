@@ -30,6 +30,7 @@ command:
       - "loglevel VERBOSE"
       - "clientalivecountmax 2"
       - "tcpkeepalive no"
+      - "banner /etc/issue.net"
   # --- sudo is syntactically valid (a broken sudoers locks everyone out)
   visudo -c:
     exit-status: 0
@@ -42,6 +43,10 @@ command:
       - "ct state established,related accept"
       - "!dport 23 "
   # --- No rollback timer left armed after a confirmed change
+  # the scheduled integrity check must PASS on a freshly hardened node (a baseline taken too early would fail it)
+  systemctl start aide-check.service:
+    exit-status: 0
+    timeout: 120000
   systemctl list-timers --all --no-pager:
     exit-status: 0
     stdout: ["!harden-rollback"]
@@ -88,6 +93,8 @@ file:
   /etc/cron.daily: {exists: true, mode: "0700"}
   /etc/nftables.conf: {exists: true, mode: "0600"}
   /var/lib/aide/aide.db: {exists: true}
+  /etc/systemd/system/aide-check.service: {exists: true, contents: ["--check"]}
+  /etc/systemd/system/aide-check.timer: {exists: true, contents: ["OnCalendar=daily"]}
   /etc/apt/apt.conf.d/20auto-upgrades:
     exists: true
     contents: ['APT::Periodic::Unattended-Upgrade "1";']
@@ -103,6 +110,7 @@ service:
   sysstat: {enabled: true}
   unattended-upgrades: {enabled: true}
   nftables: {enabled: true}
+  aide-check.timer: {enabled: true, running: true}
 
 user:
   ansible: {exists: true}

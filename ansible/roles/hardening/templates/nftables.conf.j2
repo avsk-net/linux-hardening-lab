@@ -19,6 +19,10 @@ table inet filter {
     udp dport 51820 accept
 {% endif %}
   }
+{% if hardening_role == 'gw' %}
+  chain forward { type filter hook forward priority 0; policy drop; iifname "{{ hardening_wg_interface }}" accept; ct state established,related accept; }
+{% else %}
   chain forward { type filter hook forward priority 0; policy drop; }
+{% endif %}
   chain output { type filter hook output priority 0; policy accept; }
 }

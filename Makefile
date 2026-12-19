@@ -25,8 +25,8 @@ score:          ## Lynis score of the current nodes (label=current)
 	scripts/lynis.sh current
 goss:           ## Goss spec on the current nodes
 	scripts/goss.sh
-drills:         ## Failure drills (needs an Ansible-hardened fleet: run `make ansible` first)
-	scripts/drills.sh lockout && scripts/drills.sh broken-sudoers && scripts/drills.sh bad-sshd && scripts/drills.sh bash-lockout
+drills:         ## Failure drills, each one asserts its outcome (needs an Ansible-hardened fleet: run `make ansible` first)
+	scripts/drills.sh all
 lint:           ## yamllint, ansible-lint, shellcheck
 	yamllint . && ansible-lint && shellcheck hardening/*.sh scripts/*.sh
 molecule:       ## Role test: converge, idempotence, Goss verify

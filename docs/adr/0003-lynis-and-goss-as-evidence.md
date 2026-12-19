@@ -6,7 +6,7 @@
 
 ## Decision
 * **Lynis** gives the outside view: a hardening index before and after, per node. CI gates on a minimum of 80.
-* **Goss** (`goss/common.yaml` + one file per role) states the desired end state: 58 common checks plus the
+* **Goss** (`goss/common.yaml` + one file per role) states the desired end state: 65 common checks plus the
   role-specific firewall rules. It is run against both implementations, and it must FAIL on an unhardened node
   (`make goss-baseline`), otherwise it proves nothing.
 * AIDE is scoped to `/etc`, `/usr/bin`, `/usr/sbin`, `/boot`. Scanning `/` takes minutes and mostly reports noise.

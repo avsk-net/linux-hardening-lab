@@ -15,6 +15,7 @@ set -euo pipefail
 ROLE="${HARDEN_ROLE:-$(hostname | cut -d- -f1)}"          # web | app | gw
 ROLLBACK_SECONDS="${ROLLBACK_SECONDS:-120}"
 FLEET_CIDR="${FLEET_CIDR:-172.29.0.0/24}"
+WG_IFACE="${WG_IFACE:-wg0}"
 CHANGED=0
 
 log()     { printf '  %s\n' "$*"; }
@@ -109,6 +110,7 @@ LoginGraceTime 20
 LogLevel VERBOSE
 ClientAliveInterval 300
 ClientAliveCountMax 2
+Banner /etc/issue.net
 EOF
   then
     # Validate the FULL effective config before reloading. A typo must never lock us out.
@@ -123,7 +125,11 @@ EOF
       exit 1
     fi
   fi
-  chmod 600 /etc/ssh/sshd_config 2>/dev/null || true
+  # Only touch it when the mode is wrong: an unconditional chmod changes the inode's ctime on every run,
+  # which AIDE reports as a change even though nothing meaningful happened.
+  if [[ -f /etc/ssh/sshd_config && "$(stat -c %a /etc/ssh/sshd_config)" != 600 ]]; then
+    chmod 600 /etc/ssh/sshd_config; changed "/etc/ssh/sshd_config mode -> 600"
+  fi
   rm -f "${backup}"
 }
 
@@ -147,6 +153,17 @@ c_accounts() {
   set_kv /etc/login.defs SHA_CRYPT_MIN_ROUNDS 100000
   set_kv /etc/login.defs SHA_CRYPT_MAX_ROUNDS 200000
   set_kv /etc/login.defs UMASK 027
+  # login.defs only seeds NEW accounts. Existing accounts that have a usable password keep their old
+  # ageing until chage is run on them. Accounts without a password (locked, or key-only like the admin)
+  # are skipped on purpose: expiring them could lock the key-only admin out through PAM.
+  local user hash minage maxage warnage
+  while IFS=: read -r user hash _ minage maxage warnage _; do
+    [[ -z "${hash}" || "${hash}" == '!'* || "${hash}" == '*'* ]] && continue
+    [[ "$(id -u "${user}" 2>/dev/null || echo 0)" -ge 1000 ]] || continue
+    if [[ "${minage}" != 1 || "${maxage}" != 90 || "${warnage}" != 7 ]]; then
+      chage -m 1 -M 90 -W 7 "${user}" && changed "password ageing set for existing account ${user}"
+    fi
+  done < <(getent shadow)
   write_file /etc/security/pwquality.conf 644 <<'EOF' || true
 # managed by harden.sh
 minlen = 14
@@ -240,7 +257,10 @@ c_permissions() {
 c_services() {
   section "Accounting, audit, brute-force protection, patching"
   local u
-  sed -i 's/^ENABLED="false"/ENABLED="true"/' /etc/default/sysstat 2>/dev/null || true
+  # sed -i rewrites the file even when nothing matches; only run it when there is something to change.
+  if grep -q '^ENABLED="false"' /etc/default/sysstat 2>/dev/null; then
+    sed -i 's/^ENABLED="false"/ENABLED="true"/' /etc/default/sysstat; changed "/etc/default/sysstat enabled"
+  fi
   for u in acct sysstat fail2ban unattended-upgrades; do
     if ! systemctl is-enabled --quiet "${u}" 2>/dev/null; then
       if systemctl enable --now "${u}" >/dev/null 2>&1; then changed "enabled ${u}"; else warn "could not enable ${u}"; fi
@@ -295,6 +315,36 @@ Critical = p+i+n+u+g+s+m+c+sha256+sha512
 !/etc/hosts
 !/etc/hostname
 EOF
+  # An integrity database nobody compares against detects nothing. Check daily; a non-zero exit
+  # (aide found a difference) fails the unit, which shows in `systemctl --failed` and the journal.
+  write_file /etc/systemd/system/aide-check.service 644 <<'EOF' || true
+[Unit]
+Description=AIDE file integrity check (managed by harden.sh)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aide --config /etc/aide/aide.conf --check
+EOF
+  if write_file /etc/systemd/system/aide-check.timer 644 <<'EOF'
+[Unit]
+Description=Daily AIDE file integrity check (managed by harden.sh)
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+  then systemctl daemon-reload; fi
+  if ! systemctl is-enabled --quiet aide-check.timer 2>/dev/null; then
+    if systemctl enable --now aide-check.timer >/dev/null 2>&1; then changed "aide-check.timer enabled"; else warn "could not enable aide-check.timer"; fi
+  fi
+}
+
+# The baseline must be the LAST thing taken: anything this script writes after it (timer units, firewall
+# files) would show up as a difference on the first scheduled check. Taken once; after an intended change
+# run `aide --update` and move aide.db.new into place (see README).
+c_aide_baseline() {
+  section "File integrity: baseline taken after every other change"
   mkdir -p /var/lib/aide
   if [[ ! -f /var/lib/aide/aide.db ]]; then
     aide --config /etc/aide/aide.conf --init >/dev/null 2>&1 || true
@@ -312,6 +362,11 @@ c_firewall() {
     app) extra="ip saddr ${FLEET_CIDR} tcp dport 8080 accept" ;;
     gw)  extra='udp dport 51820 accept' ;;
   esac
+  # A gateway must forward tunnel traffic; every other role must not. Only the WireGuard interface may
+  # forward, plus replies. (NAT/masquerade is not configured here, see README limits.)
+  local fwd=''
+  [[ "${ROLE}" != gw ]] || fwd="iifname \"${WG_IFACE}\" accept; ct state established,related accept"
+
   local rules; rules="$(mktemp)"
   {
     echo 'add table inet filter'
@@ -328,7 +383,7 @@ c_firewall() {
     [[ -z "${ports}" ]] || echo "    tcp dport { ${ports} } accept"
     [[ -z "${extra}" ]] || echo "    ${extra}"
     echo '  }'
-    echo '  chain forward { type filter hook forward priority 0; policy drop; }'
+    echo "  chain forward { type filter hook forward priority 0; policy drop; ${fwd}${fwd:+;} }"
     echo '  chain output { type filter hook output priority 0; policy accept; }'
     echo '}'
   } > "${rules}"
@@ -369,7 +424,7 @@ do_rollback() {
 do_apply() {
   require_root
   echo "harden.sh: role=${ROLE} host=$(hostname)"
-  c_packages; c_ssh; c_sudo; c_accounts; c_banners; c_kernel; c_permissions; c_services; c_integrity; c_firewall
+  c_packages; c_ssh; c_sudo; c_accounts; c_banners; c_kernel; c_permissions; c_services; c_integrity; c_firewall; c_aide_baseline
   printf '\nharden.sh done: changed=%d\n' "${CHANGED}"
 }
 

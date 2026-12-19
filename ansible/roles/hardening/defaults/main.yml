@@ -1,6 +1,7 @@
 ---
 hardening_role: "{{ inventory_hostname.split('-')[0] }}"        # web | app | gw
 hardening_fleet_cidr: 172.29.0.0/24
+hardening_wg_interface: wg0                  # gateways forward traffic arriving on this interface
 hardening_rollback_seconds: 120
 hardening_firewall_ssh_ports: [22]          # drills set this to [] to simulate a lock-out
 hardening_ssh_probe_enabled: true           # Molecule connects via the Docker API, so it turns this off

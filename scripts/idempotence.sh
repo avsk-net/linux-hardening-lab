@@ -20,4 +20,10 @@ case "${1:-}" in
 esac
 (( n >= 1 )) || { echo "NO NODES CHECKED: nothing was tested"; exit 1; }
 if (( bad > 0 )); then grep -E 'changed=[1-9]|changed: ' .lab/idem.log | head; echo "NOT IDEMPOTENT: ${bad} of ${n} nodes changed"; exit 1; fi
-echo "idempotent (${1}): changed=0 on all ${n} nodes"
+# "changed=0" is what the tool says about itself. AIDE is the independent witness: a no-op run must not have
+# touched a single watched file (this caught an unconditional sed -i and chmod that changed ctime every run).
+for node in web-01 app-01 gw-01; do
+  docker exec "${node}" aide --config /etc/aide/aide.conf --check >/dev/null 2>&1 \
+    || { echo "NOT IDEMPOTENT: AIDE saw files touched on ${node} by the second run"; docker exec "${node}" aide --config /etc/aide/aide.conf --check 2>&1 | grep -E '^(f|d)[ +>=.-]+.*: ' | head; exit 1; }
+done
+echo "idempotent (${1}): changed=0 on all ${n} nodes, and AIDE found no touched file"

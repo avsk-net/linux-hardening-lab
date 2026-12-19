@@ -4,3 +4,6 @@ command:
   nft list chain inet filter input:
     exit-status: 0
     stdout: ["tcp dport { 80, 443 } accept"]
+  nft list chain inet filter forward:
+    exit-status: 0
+    stdout: ["policy drop", "!iifname", "!accept"]

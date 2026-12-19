@@ -29,3 +29,6 @@
 - name: Firewall
   ansible.builtin.import_tasks: firewall.yml
   tags: [firewall]
+- name: AIDE baseline (last, so it includes everything above)
+  ansible.builtin.import_tasks: aide_baseline.yml
+  tags: [integrity]

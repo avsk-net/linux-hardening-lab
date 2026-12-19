@@ -4,3 +4,7 @@ command:
   nft list chain inet filter input:
     exit-status: 0
     stdout: ["udp dport 51820 accept"]
+  # a gateway forwards tunnel traffic (and only that); the default stays drop
+  nft list chain inet filter forward:
+    exit-status: 0
+    stdout: ["policy drop", "iifname \"wg0\" accept", "ct state established,related accept"]

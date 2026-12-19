@@ -34,3 +34,21 @@
     regexp: '^\*\s+hard\s+core'
     line: "*\thard\tcore\t0"
     insertbefore: '^# End of file'
+
+# login.defs only seeds NEW accounts. Existing accounts with a usable password keep their old ageing
+# until chage runs on them. Accounts without a password (locked, or key-only like the admin) are skipped
+# on purpose: expiring them could lock the key-only admin out through PAM.
+- name: Apply password ageing to existing accounts that have a password
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      getent shadow | while IFS=: read -r user hash _ minage maxage warn _; do
+        case "$hash" in ''|'!'*|'*'*) continue ;; esac
+        [ "$(id -u "$user")" -ge 1000 ] || continue
+        if [ "$minage" != 1 ] || [ "$maxage" != 90 ] || [ "$warn" != 7 ]; then
+          chage -m 1 -M 90 -W 7 "$user" && echo "CHANGED $user"
+        fi
+      done
+    executable: /bin/bash
+  register: hardening_chage
+  changed_when: "'CHANGED' in hardening_chage.stdout"

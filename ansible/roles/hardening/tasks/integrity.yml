@@ -20,12 +20,35 @@
       !/etc/hosts
       !/etc/hostname
 
-- name: Initialise the AIDE database once
-  ansible.builtin.shell: |
-    set -e
-    mkdir -p /var/lib/aide
-    aide --config /etc/aide/aide.conf --init >/dev/null 2>&1 || true
-    mv /var/lib/aide/aide.db.new /var/lib/aide/aide.db
-  args:
-    creates: /var/lib/aide/aide.db
-    executable: /bin/bash
+- name: Daily AIDE check, as a systemd service plus timer
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    mode: "0644"
+    content: "{{ item.body }}"
+  loop:
+    - name: aide-check.service
+      body: |
+        [Unit]
+        Description=AIDE file integrity check (managed by Ansible)
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/bin/aide --config /etc/aide/aide.conf --check
+    - name: aide-check.timer
+      body: |
+        [Unit]
+        Description=Daily AIDE file integrity check (managed by Ansible)
+        [Timer]
+        OnCalendar=daily
+        RandomizedDelaySec=1h
+        Persistent=true
+        [Install]
+        WantedBy=timers.target
+  loop_control: {label: "{{ item.name }}"}
+  register: hardening_aide_units
+
+- name: Enable the AIDE timer
+  ansible.builtin.systemd:
+    name: aide-check.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ hardening_aide_units is changed }}"

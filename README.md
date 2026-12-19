@@ -21,7 +21,7 @@ Requirements: Docker, Python 3.10+, `make`, `shellcheck` (for `make lint`).
 | After `hardening/harden.sh` (Bash) | **84** | 0 | 14 | `changed=0` on all 3 nodes |
 | After the Ansible role | **84** | 0 | 13 | `changed=0` on all 3 nodes |
 
-* Goss: 58 common checks + 2 role-specific checks per node, all pass on both implementations.
+* Goss: 65 common checks + 4 role-specific checks per node, all pass on both implementations.
   The same spec **fails** on the unhardened nodes (`make goss-baseline`), so it is testing something.
 * Molecule (`make molecule`): converge, idempotence and Goss verification pass.
 * The remaining Lynis suggestions (14 after Bash, 13 after Ansible: Lynis clears TOOL-5002 once it detects an
@@ -53,7 +53,7 @@ Two implementations of the same controls:
 Controls: SSH keys only/no root/no forwarding, sudoers `use_pty` + log, password aging and hashing rounds,
 pwquality, umask 027, no core dumps, legal banners, blocked kernel modules (dccp, sctp, rds, tipc, usb-storage),
 sysctl profile, cron and compiler permissions, fail2ban, process accounting, auditd, unattended upgrades, AIDE with
-SHA-256/512, nftables default-deny with per-role rules.
+SHA-256/512 (checked daily by a systemd timer), nftables default-deny with per-role rules, an sshd login banner, and password ageing applied to existing accounts as well as new ones.
 
 ## Design decisions
 * [0001 Bash first, then Ansible](docs/adr/0001-bash-first-then-ansible.md)
@@ -68,6 +68,10 @@ SHA-256/512, nftables default-deny with per-role rules.
 | `AllowUsers nobody` (valid syntax, wrong meaning) | **`sshd -t` passed**, so syntax validation alone would have locked the admin out. The post-reload probe opened a new session, failed, and restored the previous drop-in. This drill is why [ADR 0002](docs/adr/0002-commit-confirmed-rollback.md) exists. |
 | Same lock-out in the Bash version | The driver could not reconnect, so nothing cancelled the timer; the node restored its sshd drop-in about 27 s later. |
 
+`make drills` runs all five drills. Each one **asserts** its outcome (exit codes, messages, file contents, reachability) and exits
+non-zero if reality differs; earlier versions only printed output for a human to check. The fifth drill (`aging`) creates an
+account that already has a password and shows the 90-day ageing reaching it.
+
 Runbooks: [lock-out](docs/runbooks/locked-out-after-firewall-change.md), [sudoers](docs/runbooks/broken-sudoers.md),
 [Lynis regression](docs/runbooks/lynis-score-regression.md).
 
@@ -79,6 +83,24 @@ Runbooks: [lock-out](docs/runbooks/locked-out-after-firewall-change.md), [sudoer
   recreates the nodes first.
 * Running the Bash implementation on an Ansible-managed node made the next Ansible run report 5 changes
   (header comments differ). Ansible restored them and the run after that was `changed=0`: use one tool per node.
+
+## Found and fixed in a second review
+A later review of my own work found these gaps, each now fixed and covered by a Goss check or an asserting drill:
+* No `Banner` in sshd, although `/etc/issue.net` existed. sshd now sends it (`sshd -T` is checked).
+* `aide --check` was never run, so the integrity database detected nothing. A daily `aide-check.timer` now runs it. Testing the
+  timer found a second bug: the baseline was taken before the timer units and firewall files were written, so the **first
+  scheduled check would have failed on the hardening's own changes**. The baseline is now the last step of both implementations,
+  and Goss runs the check and requires exit 0 on a fresh node.
+* `login.defs` ageing only applies to new accounts. Existing accounts with a password now get `chage -m 1 -M 90 -W 7`.
+  Accounts without a password (the key-only admin) are skipped on purpose: expiring them could lock the admin out through PAM.
+* The `gw` role dropped all forwarded traffic, which defeats a gateway. It now forwards what arrives on the WireGuard
+  interface (`wg0`) plus replies; other roles still drop everything. My first version of that rule had a syntax error; the
+  `nft -c` validation step rejected it before anything was loaded, which is that step doing its job.
+* `harden-bash.sh` swallowed a failed `apply` with `|| true`. It now stops and prints the tail of the output.
+
+**Still not done:** forwarding is checked as a ruleset only (no real tunnel traffic in the lab), no NAT/masquerade is configured,
+and after an intended change to `/etc` or the binaries you must re-baseline AIDE by hand (`aide --update`, then move
+`/var/lib/aide/aide.db.new` over `aide.db`); the daily check fails until you do, which is the point.
 
 ## Security notes
 No secrets in Git: the lab SSH key and the Goss binary live in `.lab/` (gitignored); Goss is downloaded with a pinned
