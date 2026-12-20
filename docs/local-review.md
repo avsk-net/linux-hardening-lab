@@ -75,4 +75,3 @@ make clean       # also remove keys and the Goss binary
 |---|---|
 | Nodes exit immediately at boot | Ubuntu 24.04 under Docker's default AppArmor profile needs `apparmor=unconfined`; the scripts set it, so check you are using `make up`, not `docker run` |
 | `make lint` fails only on CI with SC2015 | run `shellcheck -x -S style` locally to see the same notes GitHub shows |
-| Goss reports one failed check right after `make bash` | run `make goss` again: the first scheduled AIDE check needs the baseline, which is created last |
